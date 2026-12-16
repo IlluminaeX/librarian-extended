@@ -1,0 +1,25 @@
+# Changelog
+
+All notable changes to Librarian Extended are listed here, newest first.
+Every release adds a section for its version.
+
+## v1.0.0
+
+First release.
+
+### Added
+- Popout Millennium window with Plugins, Themes, Updates and settings pages, in Steam's own Settings style.
+- Millennium button in the Steam menu bar, Steam menu and tray menu; Millennium's own entries are replaced or hidden.
+- Restart item in the Steam menu and tray menu.
+- Search, filters and sorting on the Plugins and Themes lists.
+- Pin plugins and themes to the top of their lists.
+- Load plugins and themes from an archive (.zip, .7z, .rar) and export any of them as a .zip.
+- Install from GitHub: paste a repository or release link. Items installed this way are tracked by release tag.
+- GitHub updates appear on Millennium's own Updates page and in its launch notification. Nothing installs until you press Update.
+- Optional GitHub personal access token for the rate limit, stored encrypted on your PC only.
+- Skip button for update rows, "Updates" button at the bottom of the sidebar, and a shorter "Settings" heading.
+- Works with the current Steam client (menus, menu bar and Settings window are found without relying on Steam's class names).
+
+### Safety
+- Plugins and themes managed by Millennium's store or by git are never replaced by a GitHub install or update.
+- Archives with paths that escape their folder (`..`) or reparse points are refused.
