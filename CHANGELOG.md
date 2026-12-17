@@ -3,6 +3,12 @@
 All notable changes to Librarian Extended are listed here, newest first.
 Every release adds a section for its version.
 
+## v1.0.1
+
+### Fixed
+- The Updates button is back at the bottom of the Millennium window's sidebar (rounded, glowing while updates are pending). Steam's latest update renamed the sidebar elements the styling relied on.
+- Sidebar hover tint, opening a specific page from an update notification, and page title changes also work again after that Steam update.
+
 ## v1.0.0
 
 First release.

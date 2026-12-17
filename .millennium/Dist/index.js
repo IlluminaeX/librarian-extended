@@ -957,7 +957,7 @@ const PluginEntryPointMain = function () {
             state.current = { header: null, original: null, applied: null };
         };
         const set = (text) => {
-            const column = ref.current && ref.current.closest(".PagedSettingDialog_ContentColumn");
+            const column = ref.current && ref.current.closest("[role=tabpanel], .PagedSettingDialog_ContentColumn");
             const header = column && column.querySelector(".DialogHeader");
             if (!header || !header.firstChild) return;
             const st = state.current;
@@ -1173,7 +1173,7 @@ const PluginEntryPointMain = function () {
                 const doc = windowDoc();
                 const title = titlesRef.current[name];
                 if (!doc || !title) return;
-                const item = [...doc.querySelectorAll(".PagedSettingsDialog_PageListItem")].find((i) => i.textContent.trim() === title);
+                const item = [...doc.querySelectorAll("[role=tablist] > [role=tab]")].find((i) => i.textContent.trim() === title);
                 if (item) { item.click(); clearInterval(pageTimer); pendingPage = null; }
             }, 150);
             return () => { clearInterval(timer); clearInterval(patchTimer); clearInterval(pageTimer); clearInterval(blockedTimer); updateListeners.delete(onSkipped); settingListeners.delete(onSkipped); };
@@ -1223,33 +1223,33 @@ const PluginEntryPointMain = function () {
             const style = doc.createElement("style");
             style.id = "le-fill-css";
             style.textContent = `
-                .le-fill .PagedSettingsDialog { height: 100% !important; }
+                .le-fill .SettingsModal { height: 100% !important; }
                 .le-fill .PageListColumn, .le-fill .DialogContentTransition, .le-fill .DialogContent, .le-fill .DialogContent_InnerWidth {
                     height: auto !important; flex: 1 1 auto !important; min-height: 0 !important;
                 }
                 .le-fill .DialogContent_InnerWidth { display: flex !important; flex-direction: column !important; }
                 /* sidebar fills the column so the Updates entry (the last one) can sit at the bottom */
                 .le-fill .PageListColumn { display: flex !important; flex-direction: column !important; }
-                .le-fill .PagedSettingsDialog_PageList { flex: 1 1 auto !important; display: flex !important; flex-direction: column !important; min-height: 0; }
+                .le-fill [role=tablist] { flex: 1 1 auto !important; display: flex !important; flex-direction: column !important; min-height: 0; }
                 /* hover: Steam's own hover is a light fill with dark text; here it is a soft tint of the theme's own item text color */
-                .le-fill .PagedSettingsDialog_PageListItem { transition: background-color 0.15s; }
+                .le-fill [role=tablist] > [role=tab] { transition: background-color 0.15s; }
                 /* theme option sliders: Steam's 24px handle is oversized next to a thin track */
                 .le-fill .le-slider-row .SliderControl { --slider-handle-width: 16px; height: 16px; }
                 .le-fill .le-slider-row .SliderHandle { width: 16px !important; height: 16px !important; }
-                .le-fill .PagedSettingsDialog_PageListItem:not(.Active):hover {
+                .le-fill [role=tablist] > [role=tab]:not([aria-selected=true]):hover {
                     background-color: color-mix(in srgb, var(--le-item-color, currentColor) 14%, transparent) !important;
                     color: var(--le-item-color, inherit) !important;
                 }
-                .le-fill .PagedSettingsDialog_PageListItem:not(.Active):hover * { color: var(--le-item-color, inherit) !important; }
+                .le-fill [role=tablist] > [role=tab]:not([aria-selected=true]):hover * { color: var(--le-item-color, inherit) !important; }
                 /* the Updates entry: a standalone rounded button at the bottom, slightly narrower than the column */
-                .le-updates-bottom .PagedSettingsDialog_PageList { padding-bottom: 14px !important; }
-                .le-updates-bottom .PagedSettingsDialog_PageList > .PagedSettingsDialog_PageListItem:last-child {
+                .le-updates-bottom [role=tablist] { padding-bottom: 14px !important; }
+                .le-updates-bottom [role=tablist] > [role=tab]:last-of-type {
                     margin: auto 14px 0 14px; border-radius: 10px; box-sizing: border-box;
                     border: 1px solid rgba(255, 255, 255, 0.14);
                     background-image: linear-gradient(rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.05));
                 }
                 /* the glow only runs while updates are pending */
-                .le-has-updates .PagedSettingsDialog_PageList > .PagedSettingsDialog_PageListItem:last-child {
+                .le-has-updates [role=tablist] > [role=tab]:last-of-type {
                     animation: le-update-glow 3.4s ease-in-out infinite;
                 }
                 @keyframes le-update-glow {
@@ -1263,7 +1263,7 @@ const PluginEntryPointMain = function () {
         React.useEffect(() => {
             const sync = () => {
                 const root = ref.current;
-                const item = root && [...root.querySelectorAll(".PagedSettingsDialog_PageListItem")].find((i) => !i.classList.contains("Active") && !i.matches(":hover"));
+                const item = root && [...root.querySelectorAll("[role=tablist] > [role=tab]")].find((i) => i.getAttribute("aria-selected") !== "true" && !i.matches(":hover"));
                 if (item) root.style.setProperty("--le-item-color", root.ownerDocument.defaultView.getComputedStyle(item).color);
             };
             sync();
