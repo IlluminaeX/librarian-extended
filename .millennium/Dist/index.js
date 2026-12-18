@@ -934,9 +934,112 @@ const PluginEntryPointMain = function () {
 
     // remounts Millennium's Updates page whenever the skip list changes, so it re-reads the filtered updates;
     // can also swap the page for the list of blocked updates
+    // GitHub installs that have a newer release and are not skipped
+    const ghKeyOf = (it) => (it.kind === "theme" ? themeKey({ native: it.folder }) : "plugin:" + it.folder);
+    const ghVisible = () => gh.items.filter((it) => hasUpdate(it) && !isSkipped(ghKeyOf(it), { commit: it.latest, date: it.published }));
+
+    // GitHub updates get their own rows, buttons and updater. Millennium's list only holds an invisible stand-in for each one
+    // (so its notice and counts include them), which is hidden here; nothing for them is ever sent to Millennium's updater.
+    function GithubUpdatesSection() {
+        useRerender(ghListeners);
+        useRerender(updateListeners);
+        const items = ghVisible();
+        if (!items.length) return null;
+        const firstLine = (text) => String(text).split("\n").find((l) => l.trim()) || "";
+        return h("div", { className: "le-gh-section" }, [["theme", "Themes"], ["plugin", "Plugins"]].filter(([kind]) => items.some((i) => i.kind === kind)).map(([kind, title]) =>
+            h("div", { key: kind, className: "DialogControlsSection", "data-le-kind": title },
+            h("div", { className: "SettingsDialogSubHeader" }, title),
+            items.filter((i) => i.kind === kind).map((item) => {
+                const busy = !!gh.updating[ghKey(item)];
+                return h(API.Field, {
+                    key: ghKey(item), className: "MillenniumUpdates_Field le-gh-row", label: item.name || item.folder,
+                    description: h("div", { className: "MillenniumUpdates_Description" },
+                        h("div", null, h("b", null, "Released:"), " ", item.published || "unknown"),
+                        h("div", null, h("b", null, "Patch Notes:"), " ", firstLine(ghMessage(item)))),
+                },
+                    h(API.DialogButton, {
+                        className: "MillenniumButton MillenniumIconButton MillenniumIconButtonWithText", style: { minHeight: "34px" }, disabled: busy,
+                        onClick: () => ghUpdate(item, false),
+                    }, busy ? null : h("svg", { viewBox: "0 0 24 24", width: 18, height: 18, fill: "currentColor" }, h("path", { d: "M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 0-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2 0-.4-.5-1.6.2-3.2 0 0 1-.3 3.3 1.2a11.500 11.500 0 0 1 6 0c2.300-1.500 3.300-1.200 3.300-1.200.7 1.600.2 2.800.1 3.200.8.800 1.200 1.900 1.200 3.200 0 4.600-2.800 5.600-5.500 5.900.4.400.8 1.100.8 2.200v3.300c0 .3.2.7.8.6A12 12 0 0 0 12 .3" })), busy ? "Updating..." : "Download"),
+                    settings.skipUpdates && h(IconButton, { key: "le-skip", title: "Skip update", disabled: busy, onClick: () => {
+                        setSkipped({ ...skipped, [ghKeyOf(item)]: { commit: item.latest, date: item.published || "", name: item.name || item.folder } });
+                    } }, pathIcon(SKIP_ICON)));
+            }))));
+    }
+
+    // "See Blocked Updates" at the far right of the page title. With updates listed, Millennium's page has no "Check for Updates"
+    // button to put it next to (that case is handled by injectBlockedButton).
+    function BlockedUpdatesButton() {
+        useRerender(updateListeners);
+        const count = settings.skipUpdates && countUpdates() > 0 ? blockedItems().length : 0;
+        if (!count) return null;
+        return h(API.DialogButton, { className: "MillenniumButton", style: { width: "auto", padding: "0 20px", minHeight: "34px", fontSize: "14px", fontWeight: "normal" },
+            onClick: () => blockedViewListeners.forEach((l) => l()) }, "See Blocked Updates (" + count + ")");
+    }
+
     function UpdatesHost({ content, version }) {
         const [showBlocked, setShowBlocked] = React.useState(false);
+        const [mount, setMount] = React.useState(null);
+        const [slot, setSlot] = React.useState(null);
         const hostRef = React.useRef(null);
+        const blockedRef = React.useRef(false);
+        blockedRef.current = showBlocked;
+        // hide Millennium's stand-in rows for GitHub updates (they are recognised by their message), and any heading left empty
+        React.useEffect(() => {
+            const hide = () => {
+                const root = hostRef.current;
+                const doc = root && root.ownerDocument;
+                if (!doc) return;
+                // our section lives inside the page's scrolling body, after Millennium's own sections
+                const body = blockedRef.current ? null : (root.querySelector(".DialogBody") || root.firstElementChild);
+                if (body && !body.querySelector(":scope > .le-gh-mount")) {
+                    const el = doc.createElement("div");
+                    el.className = "le-gh-mount";
+                    body.appendChild(el);
+                    setMount(el);
+                }
+                const header = root.closest("[role=tabpanel]") && root.closest("[role=tabpanel]").querySelector(".DialogHeader");
+                if (header && !header.querySelector(":scope > .le-blocked-slot")) {
+                    const el = doc.createElement("div");
+                    el.className = "le-blocked-slot";
+                    el.style.cssText = "margin:-8px 56px -8px auto;display:flex;align-items:center;";
+                    header.style.display = "flex";
+                    header.style.alignItems = "center";
+                    header.appendChild(el);
+                    setSlot(el);
+                }
+                const texts = gh.items.filter(hasUpdate).map(ghMessage);
+                for (const row of doc.querySelectorAll(".MillenniumUpdates_Field:not(.le-gh-row)")) {
+                    const mine = texts.some((t) => row.textContent.includes(t));
+                    if (mine && row.style.display !== "none") row.style.display = "none";
+                    else if (!mine && row.style.display === "none") row.style.display = "";
+                }
+                // a heading ("Themes") whose rows are all hidden stand-ins would be left empty: hide the whole group
+                for (const sec of doc.querySelectorAll(".DialogControlsSection")) {
+                    if (sec.closest(".le-gh-section")) continue;
+                    const rows = [...sec.querySelectorAll(".MillenniumUpdates_Field")];
+                    const empty = rows.length > 0 && rows.every((row) => row.style.display === "none");
+                    if (empty && sec.style.display !== "none") sec.style.display = "none";
+                    else if (!empty && sec.style.display === "none") sec.style.display = "";
+                }
+                // our GitHub group under a heading Millennium already shows ("Themes") drops its own heading, so the two read as one section
+                for (const group of doc.querySelectorAll(".le-gh-section > [data-le-kind]")) {
+                    const title = group.getAttribute("data-le-kind");
+                    const shown = [...doc.querySelectorAll(".DialogControlsSection")].some((sec) => !sec.closest(".le-gh-section") && sec.style.display !== "none"
+                        && sec.querySelector(".SettingsDialogSubHeader") && sec.querySelector(".SettingsDialogSubHeader").textContent.trim() === title);
+                    const head = group.querySelector(":scope > .SettingsDialogSubHeader");
+                    if (head && (head.style.display === "none") !== shown) head.style.display = shown ? "none" : "";
+                    group.style.marginTop = shown ? "0" : "";
+                }
+            };
+            hide();
+            const timer = setInterval(hide, 150);
+            return () => {
+                clearInterval(timer);
+                const header = hostRef.current && hostRef.current.closest("[role=tabpanel]") && hostRef.current.closest("[role=tabpanel]").querySelector(".DialogHeader");
+                if (header) { const old = header.querySelector(":scope > .le-blocked-slot"); if (old) old.remove(); header.style.display = ""; header.style.alignItems = ""; }
+            };
+        }, []);
         React.useEffect(() => {
             const listener = () => setShowBlocked(true);
             blockedViewListeners.add(listener);
@@ -945,7 +1048,10 @@ const PluginEntryPointMain = function () {
         // leaving the blocked list: make Millennium's update provider re-read core.updates first (unblocked ones are back)
         const leaveBlocked = () => { resyncFromElement(hostRef.current); setShowBlocked(false); };
         if (showBlocked) return h("div", { ref: hostRef, style: { display: "contents" } }, settingsBody(h(BlockedUpdatesPage, { onBack: leaveBlocked })));
-        return React.cloneElement(content, { key: "updates-" + version });
+        return h("div", { ref: hostRef, style: { display: "contents" } },
+            React.cloneElement(content, { key: "updates-" + version }),
+            mount && mount.isConnected && ReactDOM.createPortal(h(GithubUpdatesSection, null), mount),
+            slot && slot.isConnected && ReactDOM.createPortal(h(BlockedUpdatesButton, null), slot));
     }
 
     // ---------- the Millennium popout window ----------

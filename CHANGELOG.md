@@ -3,6 +3,15 @@
 All notable changes to Librarian Extended are listed here, newest first.
 Every release adds a section for its version.
 
+## v1.1.0
+
+### Changed
+- GitHub updates now appear on the Updates page in their own section, with their own Download (GitHub icon) and Skip buttons, and join Millennium's "Themes"/"Plugins" heading so the page reads as one list. Millennium's own updater is no longer involved in them.
+
+### Fixed
+- "See Blocked Updates" is available again when updates are pending. It sits at the right of the page title.
+- Popout sidebar hover no longer draws a box around the Updates label.
+
 ## v1.0.2
 
 ### Fixed
