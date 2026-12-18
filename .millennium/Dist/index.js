@@ -705,10 +705,18 @@ const PluginEntryPointMain = function () {
 
     // Plugins / themes installed from GitHub that have a newer release, shaped like Millennium's own update entries so its
     // Updates page, sidebar count and startup notice show them (the Update button on those rows is ours, see patchUpdateRow)
+    const ghMessage = (item) => item.tag + " → " + item.latest + ", from github.com/" + item.owner + "/" + item.repo + ".";
+    // Millennium copies plugin entries into new row objects (our marker is lost), so a row is also recognised by its message
+    function ghItemOf(update) {
+        if (!update) return null;
+        if (update.__leGithub) return update.__leGithub;
+        const text = update.message || update.commitMessage;
+        return (text && gh.items.find((it) => hasUpdate(it) && ghMessage(it) === text)) || null;
+    }
     function githubEntries() {
         const themes = [], plugins = [];
         for (const item of gh.items.filter(hasUpdate)) {
-            const message = item.tag + " → " + item.latest + ", from github.com/" + item.owner + "/" + item.repo + ".";
+            const message = ghMessage(item);
             const date = item.published || "";
             if (item.kind === "theme") themes.push({ native: item.folder, name: item.name || item.folder, date: date, message, commit: item.latest, __leGithub: item });
             else {
@@ -733,9 +741,9 @@ const PluginEntryPointMain = function () {
         if (!settings.skipUpdates) return merged;
         return {
             ...merged,
-            themes: Array.isArray(merged.themes) ? merged.themes.filter((t) => t.__leGithub || !isSkipped(themeKey(t), t)) : merged.themes,
+            themes: Array.isArray(merged.themes) ? merged.themes.filter((t) => !isSkipped(themeKey(t), t)) : merged.themes,
             // plugin entries are kept (Millennium expects the full list) but no longer flagged as having an update
-            plugins: Array.isArray(merged.plugins) ? merged.plugins.map((p) => (p.hasUpdate && !p.__leGithub && isSkipped(pluginKey(p), p) ? { ...p, hasUpdate: false } : p)) : merged.plugins,
+            plugins: Array.isArray(merged.plugins) ? merged.plugins.map((p) => (p.hasUpdate && isSkipped(pluginKey(p), p) ? { ...p, hasUpdate: false } : p)) : merged.plugins,
         };
     }
     let lastUpdateRow = null; // a rendered Millennium update row, to find the provider that must re-read the list
@@ -770,6 +778,8 @@ const PluginEntryPointMain = function () {
 
     // work out which theme / plugin an update row is about, using the row's own data
     function identifyUpdate(update) {
+        const g = ghItemOf(update);
+        if (g) return { key: g.kind === "theme" ? themeKey({ native: g.folder }) : "plugin:" + g.folder, commit: g.latest, date: g.published || "", name: g.name || g.folder };
         if (update.native) return { key: themeKey(update), commit: update.commit, date: update.date, name: update.name };
         const plugins = (rawUpdates && Array.isArray(rawUpdates.plugins)) ? rawUpdates.plugins : [];
         const match = plugins.find((p) => p.commit && p.commit === update.commit)
@@ -830,7 +840,7 @@ const PluginEntryPointMain = function () {
                 type.prototype.renderChildren = function () {
                     const el = original.call(this);
                     const kids = el && el.props && el.props.children;
-                    if (!settings.skipUpdates || !Array.isArray(kids) || kids.length !== 2 || (this.props.update && this.props.update.__leGithub)) return el;
+                    if (!settings.skipUpdates || !Array.isArray(kids) || kids.length !== 2) return el;
                     return React.cloneElement(el, {
                         children: [kids[0], h(IconButton, {
                             key: "le-skip", title: "Skip update", disabled: this.props.disabled, onClick: () => skipUpdate(this.props.update, this),
@@ -841,7 +851,7 @@ const PluginEntryPointMain = function () {
                 const originalShow = type.prototype.showInteractables;
                 type.prototype.showInteractables = function () {
                     lastUpdateRow = this;
-                    const item = this.props.update && this.props.update.__leGithub;
+                    const item = ghItemOf(this.props.update);
                     if (!item) return originalShow.call(this);
                     const saved = this.props;
                     const busy = !!gh.updating[ghKey(item)];
@@ -858,7 +868,9 @@ const PluginEntryPointMain = function () {
     // ---- blocked (skipped) updates view ----
     // skipped updates that Millennium's last check still reports, with what the Updates page needs to show them
     function blockedItems() {
-        const raw = rawUpdates || {};
+        const extra = githubEntries();
+        const base = rawUpdates || {};
+        const raw = { themes: [...(Array.isArray(base.themes) ? base.themes : []), ...extra.themes], plugins: [...(Array.isArray(base.plugins) ? base.plugins : []), ...extra.plugins] };
         const out = [];
         for (const t of Array.isArray(raw.themes) ? raw.themes : []) {
             if (isSkipped(themeKey(t), t)) out.push({ key: themeKey(t), kind: "Themes", name: t.name || t.native, date: t.date, message: t.message });
@@ -1163,7 +1175,7 @@ const PluginEntryPointMain = function () {
             const patchTimer = setInterval(() => {
                 const doc = windowDoc();
                 if (doc && patchUpdateRow(doc)) { clearInterval(patchTimer); setUpdatesVersion((v) => v + 1); }
-            }, 1000);
+            }, 250);
             const blockedTimer = setInterval(() => { const doc = windowDoc(); if (doc) injectBlockedButton(doc); }, 500);
             // select the page asked for by openMillenniumWindow(page) once its sidebar entry exists
             let tries = 0;
@@ -1920,7 +1932,8 @@ const PluginEntryPointMain = function () {
     function onWindowCreated(win) {
         if (typeof win.m_strName !== "string") return;
         if (win.m_strName.startsWith("PopupWindow_")) {
-            watchWindow(win, inject, 400);
+            // (also hooks the Updates page if it is shown in one of Steam's own windows, so GitHub rows always use our Update button)
+            watchWindow(win, (doc) => { inject(doc); if (millenniumState === "ready") patchUpdateRow(doc); }, 400);
         } else if (MILLENNIUM_INTEGRATION && win.m_strName.startsWith("SP Desktop_")) {
             watchWindow(win, (doc) => {
                 if (millenniumState === "idle") loadMillenniumPages();

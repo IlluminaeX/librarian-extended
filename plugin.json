@@ -3,7 +3,7 @@
   "common_name": "Librarian Extended",
   "description": "Opens all Millennium plugin settings panels in a Steam Settings-style popout window instead of the right-hand sidebar.",
   "author": "Dani",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "useBackend": true,
   "backendType": "lua"
 }

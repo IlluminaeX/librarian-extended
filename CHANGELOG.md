@@ -3,6 +3,12 @@
 All notable changes to Librarian Extended are listed here, newest first.
 Every release adds a section for its version.
 
+## v1.0.2
+
+### Fixed
+- Updating a plugin installed from GitHub no longer fails with "Failed to update ...". The Update button on those rows now always uses this plugin's own updater instead of Millennium's.
+- GitHub updates now have the Skip button too, and skipped ones appear in the blocked list where they can be unblocked.
+
 ## v1.0.1
 
 ### Fixed
