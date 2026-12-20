@@ -1002,13 +1002,21 @@ const PluginEntryPointMain = function () {
                 if (header && !header.querySelector(":scope > .le-blocked-slot")) {
                     const el = doc.createElement("div");
                     el.className = "le-blocked-slot";
-                    el.style.cssText = "margin:-8px 56px -8px auto;display:flex;align-items:center;";
+                    el.style.cssText = "margin:-8px 24px -8px auto;display:flex;align-items:center;";
                     header.style.display = "flex";
                     header.style.alignItems = "center";
                     header.appendChild(el);
                     setSlot(el);
                 }
-                const texts = gh.items.filter(hasUpdate).map(ghMessage);
+                // the blocked list shows these same rows on purpose: only hide stand-ins on the real Updates page
+                // right edge of the button = right edge of the update cards (the page's scrollbar changes the header's width)
+                const slotEl = header && header.querySelector(":scope > .le-blocked-slot");
+                const card = [...root.querySelectorAll(".MillenniumUpdates_Field")].find((c) => c.getBoundingClientRect().width > 0);
+                if (slotEl && card) {
+                    const gap = Math.max(0, Math.round(header.getBoundingClientRect().right - card.getBoundingClientRect().right));
+                    if (slotEl.style.marginRight !== gap + "px") slotEl.style.marginRight = gap + "px";
+                }
+                const texts = blockedRef.current ? [] : gh.items.filter(hasUpdate).map(ghMessage);
                 for (const row of doc.querySelectorAll(".MillenniumUpdates_Field:not(.le-gh-row)")) {
                     const mine = texts.some((t) => row.textContent.includes(t));
                     if (mine && row.style.display !== "none") row.style.display = "none";
@@ -1039,6 +1047,13 @@ const PluginEntryPointMain = function () {
                 const header = hostRef.current && hostRef.current.closest("[role=tabpanel]") && hostRef.current.closest("[role=tabpanel]").querySelector(".DialogHeader");
                 if (header) { const old = header.querySelector(":scope > .le-blocked-slot"); if (old) old.remove(); header.style.display = ""; header.style.alignItems = ""; }
             };
+        }, []);
+        // whenever the update list changes (skip, unblock, a GitHub update finishing) Millennium's page must re-read it, or it keeps
+        // showing stale rows (hidden stand-ins, so a blank page)
+        React.useEffect(() => {
+            const listener = () => resyncFromElement(hostRef.current);
+            updateListeners.add(listener);
+            return () => { updateListeners.delete(listener); };
         }, []);
         React.useEffect(() => {
             const listener = () => setShowBlocked(true);

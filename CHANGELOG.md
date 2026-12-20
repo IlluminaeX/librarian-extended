@@ -3,6 +3,13 @@
 All notable changes to Librarian Extended are listed here, newest first.
 Every release adds a section for its version.
 
+## v1.1.1
+
+### Fixed
+- A blocked GitHub update now stays in the blocked list (it used to appear for a split second and vanish).
+- The Updates page refreshes itself when the update list changes, so it no longer ends up blank or showing GitHub updates under a "No updates" message.
+- "See Blocked Updates" lines up with the right edge of the update cards.
+
 ## v1.1.0
 
 ### Changed
