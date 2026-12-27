@@ -3,6 +3,11 @@
 All notable changes to Librarian Extended are listed here, newest first.
 Every release adds a section for its version.
 
+## v1.1.2
+
+### Fixed
+- Updates are no longer listed for themes or plugins that have been uninstalled.
+
 ## v1.1.1
 
 ### Fixed

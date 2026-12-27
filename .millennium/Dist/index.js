@@ -730,6 +730,25 @@ const PluginEntryPointMain = function () {
         }
         return { themes, plugins };
     }
+    // Millennium keeps listing updates for themes / plugins uninstalled since its last check, so compare with what is on disk.
+    // null until read (or if it can't be read): then nothing is hidden
+    let installed = null;
+    const isInstalledTheme = (t) => !installed || installed.themes.has(String(t.native).toLowerCase());
+    const isInstalledPlugin = (p) => !installed || !p.pluginDirectory || installed.plugins.has(String(p.pluginDirectory).toLowerCase());
+    async function refreshInstalled() {
+        try {
+            const themes = asList(await core("Core_FindAllThemes")());
+            const plugins = asList(await core("Core_FindAllPlugins")());
+            const next = {
+                themes: new Set(themes.map((t) => String(t.native).toLowerCase())),
+                plugins: new Set(plugins.map((p) => String(p.path).split(/[\\/]/).filter(Boolean).pop().toLowerCase())),
+            };
+            const same = (a, b) => a.size === b.size && [...a].every((x) => b.has(x));
+            if (installed && same(installed.themes, next.themes) && same(installed.plugins, next.plugins)) return;
+            installed = next;
+            refreshUpdateList();
+        } catch (e) { console.warn(LOG, e); }
+    }
     function filterUpdates(raw) {
         if (!raw || typeof raw !== "object") return raw;
         const extra = githubEntries();
@@ -738,6 +757,8 @@ const PluginEntryPointMain = function () {
             themes: [...(Array.isArray(raw.themes) ? raw.themes : []), ...extra.themes],
             plugins: [...(Array.isArray(raw.plugins) ? raw.plugins : []), ...extra.plugins],
         };
+        if (Array.isArray(merged.themes)) merged.themes = merged.themes.filter(isInstalledTheme);
+        if (Array.isArray(merged.plugins)) merged.plugins = merged.plugins.map((p) => (p.hasUpdate && !isInstalledPlugin(p) ? { ...p, hasUpdate: false } : p));
         if (!settings.skipUpdates) return merged;
         return {
             ...merged,
@@ -770,9 +791,11 @@ const PluginEntryPointMain = function () {
                 rawUpdates = value;
                 filtered = filterUpdates(value);
                 // Millennium checked for updates (at startup, or its Check for Updates button): check GitHub installs too
+                if (fresh) refreshInstalled();
                 if (fresh && settings.githubAutoCheck) ghCheck(true, true).catch(() => {});
             },
         });
+        refreshInstalled();
         return true;
     }
 
@@ -873,10 +896,10 @@ const PluginEntryPointMain = function () {
         const raw = { themes: [...(Array.isArray(base.themes) ? base.themes : []), ...extra.themes], plugins: [...(Array.isArray(base.plugins) ? base.plugins : []), ...extra.plugins] };
         const out = [];
         for (const t of Array.isArray(raw.themes) ? raw.themes : []) {
-            if (isSkipped(themeKey(t), t)) out.push({ key: themeKey(t), kind: "Themes", name: t.name || t.native, date: t.date, message: t.message });
+            if (isInstalledTheme(t) && isSkipped(themeKey(t), t)) out.push({ key: themeKey(t), kind: "Themes", name: t.name || t.native, date: t.date, message: t.message });
         }
         for (const p of Array.isArray(raw.plugins) ? raw.plugins : []) {
-            if (!p.hasUpdate || !isSkipped(pluginKey(p), p)) continue;
+            if (!p.hasUpdate || !isInstalledPlugin(p) || !isSkipped(pluginKey(p), p)) continue;
             const entry = skipped[pluginKey(p)] || {};
             out.push({ key: pluginKey(p), kind: "Plugins", name: entry.name || (p.pluginInfo && (p.pluginInfo.common_name || p.pluginInfo.name)) || p.pluginDirectory, date: entry.date, message: p.commitMessage });
         }
@@ -1058,7 +1081,12 @@ const PluginEntryPointMain = function () {
         React.useEffect(() => {
             const listener = () => setShowBlocked(true);
             blockedViewListeners.add(listener);
+            refreshInstalled();
             return () => { blockedViewListeners.delete(listener); };
+        }, []);
+        React.useEffect(() => {
+            const timer = setInterval(refreshInstalled, 3000);
+            return () => clearInterval(timer);
         }, []);
         // leaving the blocked list: make Millennium's update provider re-read core.updates first (unblocked ones are back)
         const leaveBlocked = () => { resyncFromElement(hostRef.current); setShowBlocked(false); };
